@@ -38,12 +38,19 @@ class BiliClient:
         *,
         transport=None,
         get_cached_state: Callable[[int], Awaitable[VtuberState | None]] | None = None,
+        live_rate_limit_cooldown: float = 120,
     ):
         if not math.isfinite(timeout) or not 0 < timeout <= 120:
             raise ValueError("request_timeout 必须在 0 到 120 秒之间。")
         if type(max_retry) is not int or not 0 <= max_retry <= 5:
             raise ValueError("max_retry 必须是 0 到 5 的整数。")
+        if (
+            not math.isfinite(live_rate_limit_cooldown)
+            or not 30 <= live_rate_limit_cooldown <= 3600
+        ):
+            raise ValueError("live_rate_limit_cooldown 必须在 30 到 3600 秒之间。")
         self.max_retry = max_retry
+        self.live_rate_limit_cooldown = live_rate_limit_cooldown
         self._get_cached_state = get_cached_state
         self._cooldowns = {}
         self._rate_strikes = {}
@@ -264,9 +271,12 @@ class BiliClient:
         raise AssertionError("unreachable")
 
     def _rate_limit(self, host, retry_after=""):
-        strikes = min(self._rate_strikes.get(host, 0) + 1, 5)
-        self._rate_strikes[host] = strikes
-        delay = min(300 * 2 ** (strikes - 1), 3600)
+        if host == "api.live.bilibili.com":
+            delay = self.live_rate_limit_cooldown
+        else:
+            strikes = min(self._rate_strikes.get(host, 0) + 1, 5)
+            self._rate_strikes[host] = strikes
+            delay = min(300 * 2 ** (strikes - 1), 3600)
         try:
             server_delay = float(retry_after)
         except (TypeError, ValueError):

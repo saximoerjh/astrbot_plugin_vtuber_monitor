@@ -217,22 +217,22 @@ async def test_rate_limit_stops_retries_and_blocks_other_uid(code):
         ):
             with pytest.raises(BiliRateLimited) as error:
                 await client.get_user_info(123)
-            assert error.value.retry_after == 300
+            assert error.value.retry_after == 120
             with pytest.raises(BiliRateLimited):
                 await client.get_user_info(456)
             assert calls == 1
         with patch(
-            "astrbot_plugin_vtuber_monitor.bili_client.time.monotonic", return_value=401
+            "astrbot_plugin_vtuber_monitor.bili_client.time.monotonic", return_value=221
         ):
             with pytest.raises(BiliRateLimited) as error:
                 await client.get_user_info(123)
-            assert error.value.retry_after == 600 and calls == 2
+            assert error.value.retry_after == 120 and calls == 2
     finally:
         await client.close()
 
 
 @pytest.mark.asyncio
-async def test_retry_after_and_success_reset_backoff():
+async def test_live_retry_after_overrides_configured_cooldown():
     responses = iter(
         [
             httpx.Response(429, headers={"Retry-After": "900"}),
@@ -240,7 +240,10 @@ async def test_retry_after_and_success_reset_backoff():
             httpx.Response(412),
         ]
     )
-    client = BiliClient(transport=httpx.MockTransport(lambda request: next(responses)))
+    client = BiliClient(
+        transport=httpx.MockTransport(lambda request: next(responses)),
+        live_rate_limit_cooldown=180,
+    )
     try:
         with patch(
             "astrbot_plugin_vtuber_monitor.bili_client.time.monotonic", return_value=100
@@ -255,6 +258,6 @@ async def test_retry_after_and_success_reset_backoff():
             assert (await client.get_user_info(123)).is_live
             with pytest.raises(BiliRateLimited) as error:
                 await client.get_user_info(123)
-            assert error.value.retry_after == 300
+            assert error.value.retry_after == 180
     finally:
         await client.close()
