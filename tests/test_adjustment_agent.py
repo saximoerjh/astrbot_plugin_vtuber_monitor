@@ -14,7 +14,11 @@ from astrbot_plugin_vtuber_monitor.core.schedule_models import (
     china_today,
     china_week_start_timestamp,
 )
-from astrbot_plugin_vtuber_monitor.services.adjustment_agent import AdjustmentAgent
+from astrbot_plugin_vtuber_monitor.services.adjustment_agent import (
+    AdjustmentAgent,
+    DEFAULT_ADJUSTMENT_REGEX,
+    LEGACY_ADJUSTMENT_KEYWORDS,
+)
 from astrbot_plugin_vtuber_monitor.services.dynamic_listener import DynamicListener
 from astrbot_plugin_vtuber_monitor.services.dispatcher import Dispatcher
 from astrbot_plugin_vtuber_monitor.services.schedule_discovery import ScheduleDiscovery
@@ -220,6 +224,21 @@ async def test_first_page_silent_and_resubscribe_drops_old_jobs(tmp_path):
 def test_complex_regex_rejected():
     with pytest.raises(ValueError):
         AdjustmentAgent(None, None, pattern="(a+)+$")
+
+
+@pytest.mark.parametrize(
+    "pattern", [DEFAULT_ADJUSTMENT_REGEX, LEGACY_ADJUSTMENT_KEYWORDS]
+)
+def test_default_adjustment_keywords_match_numbers(pattern):
+    instance = AdjustmentAgent(None, None, pattern=pattern)
+    for text in ("今晚九点直播", "今晚19:30见", "晚２０点见", "两点见", "廿四日见", "初捌有空", "临时停播"):
+        assert instance.is_candidate(text)
+    assert not instance.is_candidate("今天休息")
+
+
+def test_custom_adjustment_keywords_can_opt_in_to_number_matching():
+    assert not AdjustmentAgent(None, None, pattern="停播").is_candidate("今晚八点见")
+    assert AdjustmentAgent(None, None, pattern="停播|[数字]").is_candidate("今晚八点见")
 
 
 @pytest.mark.asyncio

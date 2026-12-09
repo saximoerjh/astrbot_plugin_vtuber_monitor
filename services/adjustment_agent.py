@@ -10,7 +10,10 @@ from ..core.schedule_models import china_today
 from ..tools.schedule_tools import build_toolset, execute_calls
 from .schedule_parser import ScheduleParseError
 
-DEFAULT_ADJUSTMENT_REGEX = "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时"
+LEGACY_ADJUSTMENT_KEYWORDS = "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时"
+NUMBER_KEYWORD = "[数字]"
+DEFAULT_ADJUSTMENT_REGEX = f"{LEGACY_ADJUSTMENT_KEYWORDS}|{NUMBER_KEYWORD}"
+NUMBER_PATTERN = r"[\d零〇一二两兩俩倆三仨四五六七八九十百千万萬亿億兆壹贰貳叁參肆伍陆陸柒捌玖拾佰仟廿卅卌]"
 
 
 class AdjustmentAgent:
@@ -24,19 +27,29 @@ class AdjustmentAgent:
         timeout=90,
         tool_factory=build_toolset,
     ):
-        if (
-            not isinstance(pattern, str)
-            or not 1 <= len(pattern) <= 300
-            or not re.fullmatch(r"\w+(?:\|\w+)*", pattern)
+        if pattern == LEGACY_ADJUSTMENT_KEYWORDS:
+            pattern = DEFAULT_ADJUSTMENT_REGEX
+        keywords = (
+            pattern.split("|") if isinstance(pattern, str) and len(pattern) <= 300 else []
+        )
+        if not keywords or any(
+            word != NUMBER_KEYWORD and not re.fullmatch(r"\w+", word)
+            for word in keywords
         ):
             raise ValueError(
-                "adjustment_regex 仅支持用 | 分隔的关键词，避免耗时的复杂正则。"
+                "调播关键词仅支持用 | 分隔的普通关键词和 [数字]。"
             )
         if not isinstance(provider_id, str):
             raise ValueError("调播模型提供商 ID 必须是字符串。")
         self.context, self.schedules = context, schedules
         self.provider_id = provider_id.strip()
-        self.pattern = re.compile(pattern, re.IGNORECASE)
+        self.pattern = re.compile(
+            "|".join(
+                NUMBER_PATTERN if word == NUMBER_KEYWORD else re.escape(word)
+                for word in keywords
+            ),
+            re.IGNORECASE,
+        )
         self.timeout, self.tool_factory = timeout, tool_factory
 
     def is_candidate(self, text):
@@ -88,6 +101,7 @@ class AdjustmentAgent:
             "判断依据是动态里有没有具体的时间或日期：出现了具体时刻（如“17:00 来播”“晚上九点见”）就算宣布，"
             "哪怕语气不确定（想、大概、可能、先测试一下、如果不断网）也要照此处理；"
             "没有任何时间/日期信息的情绪、闲聊、疑问、引用他人一律不调用工具。"
+            "仅出现数字不代表排期；观看人数、编号、数量等与开播日期或时间无关的数字不能作为调播依据。"
             "当天已有“时间待定”（没有具体时间）的场次时，优先用 update_stream_info 给这条补上时间，"
             "不要新增重复场次；没有任何可用场次时才 add_stream。"
             "取消、改期、改标题仍要求动态明确说出对应意思。"

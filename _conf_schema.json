@@ -137,8 +137,8 @@
       "adjustment_regex": {
         "description": "调播关键词",
         "type": "string",
-        "default": "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时",
-        "hint": "调播候选规则，仅支持用 | 分隔关键词（禁止复杂正则）"
+        "default": "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时|[数字]",
+        "hint": "用 | 分隔关键词。[数字] 匹配阿拉伯数字和中文数字，命中后由模型判断是否涉及直播排期。"
       },
       "schedule_image_enabled": {
         "description": "周表以图片回复",
@@ -270,9 +270,9 @@
     "invisible": true
   },
   "adjustment_regex": {
-    "description": "调播候选规则，仅支持用 | 分隔关键词（禁止复杂正则）",
+    "description": "调播候选规则，支持用 | 分隔的普通关键词和 [数字]",
     "type": "string",
-    "default": "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时",
+    "default": "改到|改为|改成|延期|推迟|提前|顺延|取消|鸽|补播|加播|临时|[数字]",
     "invisible": true
   },
   "enable_schedule_push": {
